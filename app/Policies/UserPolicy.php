@@ -12,4 +12,9 @@ class UserPolicy
     {
         return $user->isAdmin() && ! $target->isAdmin();
     }
+
+    public function manageAccess(User $user, User $target): bool
+    {
+        return $this->manage($user, $target) || ($user->isSuperadmin() && ! $target->isSuperadmin());
+    }
 }

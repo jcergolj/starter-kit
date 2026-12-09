@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\UserManagement;
 
+use App\Enums\RoleEnum;
 use App\Features\UserManagement\Controllers\UserController;
 use App\Features\UserManagement\Requests\UpdateUserRequest;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -121,6 +123,130 @@ class UserControllerTest extends TestCase
         $response->assertOk();
 
         $response->assertSeeText($user->username);
+
+        $response->assertSeeText('Role');
+
+        $response->assertSeeText('Make admin');
+
+        $response->assertSeeText('Send password reset link');
+    }
+
+    #[Test]
+    public function admin_can_promote_a_user(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $user = User::factory()->create();
+
+        $this->actingAs($admin)->patch(route('users.role.update', $user), ['role' => 'admin'])
+            ->assertRedirect(route('users.index'));
+
+        $this->assertSame(RoleEnum::Admin, $user->fresh()->role);
+    }
+
+    #[Test]
+    public function superadmin_can_see_and_demote_an_admin(): void
+    {
+        $superadmin = User::factory()->superadmin()->create();
+
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($superadmin)->get(route('users.index'))
+            ->assertSeeText($admin->username)
+            ->assertSeeText('Make user');
+
+        $this->patch(route('users.role.update', $admin), ['role' => 'user'])
+            ->assertRedirect(route('users.index'));
+
+        $this->assertSame(RoleEnum::User, $admin->fresh()->role);
+    }
+
+    #[Test]
+    public function admin_cannot_change_another_admins_role(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $otherAdmin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->patch(route('users.role.update', $otherAdmin), ['role' => 'user'])
+            ->assertForbidden();
+
+        $this->assertSame(RoleEnum::Admin, $otherAdmin->fresh()->role);
+    }
+
+    #[Test]
+    public function superadmin_cannot_assign_the_superadmin_role(): void
+    {
+        $superadmin = User::factory()->superadmin()->create();
+
+        $user = User::factory()->create();
+
+        $this->actingAs($superadmin)->patchJson(route('users.role.update', $user), ['role' => 'superadmin'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+
+        $this->assertSame(RoleEnum::User, $user->fresh()->role);
+    }
+
+    #[Test]
+    public function admin_can_send_a_password_reset_link_to_a_user(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $user = User::factory()->create();
+
+        $url = route('users.password-reset-link.store', $user);
+
+        $this->actingAs($admin)->post($url, ['email' => $admin->email])
+            ->assertRedirect(route('users.index'));
+
+        InAppNotification::assertSuccess(__('Password reset link sent.'));
+
+        $this->post($url)->assertRedirect(route('users.index'));
+
+        InAppNotification::assertError(__('Please wait before sending another password reset link.'));
+
+        Notification::assertSentToTimes($user, ResetPassword::class, 1);
+
+        Notification::assertNotSentTo($admin, ResetPassword::class);
+    }
+
+    #[Test]
+    public function only_superadmin_can_send_a_password_reset_link_to_an_admin(): void
+    {
+        $superadmin = User::factory()->superadmin()->create();
+
+        $admin = User::factory()->admin()->create();
+
+        $otherAdmin = User::factory()->admin()->create();
+
+        $url = route('users.password-reset-link.store', $admin);
+
+        $this->actingAs($otherAdmin)->post($url)
+            ->assertForbidden();
+
+        Notification::assertNothingSent();
+
+        $this->actingAs($superadmin)->post($url)
+            ->assertRedirect(route('users.index'));
+
+        Notification::assertSentTo($admin, ResetPassword::class);
+    }
+
+    #[Test]
+    public function superadmin_cannot_manage_another_superadmins_access(): void
+    {
+        $superadmin = User::factory()->superadmin()->create();
+
+        $otherSuperadmin = User::factory()->superadmin()->create();
+
+        $this->actingAs($superadmin)->patch(route('users.role.update', $otherSuperadmin), ['role' => 'user'])
+            ->assertForbidden();
+
+        $this->post(route('users.password-reset-link.store', $otherSuperadmin))
+            ->assertForbidden();
+
+        Notification::assertNothingSent();
     }
 
     #[Test]

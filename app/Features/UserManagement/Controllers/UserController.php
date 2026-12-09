@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\UserManagement\Controllers;
 
 use App\Enums\RoleEnum;
@@ -7,6 +9,7 @@ use App\Features\UserManagement\Requests\UpdateUserRequest;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Jcergolj\InAppNotifications\Facades\InAppNotification;
@@ -15,7 +18,9 @@ class UserController extends Controller
 {
     public function index(): View
     {
-        $users = User::where('role', RoleEnum::User)
+        $roles = Auth::user()->isSuperadmin() ? [RoleEnum::User, RoleEnum::Admin] : [RoleEnum::User];
+
+        $users = User::whereIn('role', $roles)
             ->orderBy('id')
             ->paginate(15);
 
