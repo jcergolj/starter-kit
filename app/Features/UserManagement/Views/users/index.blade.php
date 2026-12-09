@@ -40,13 +40,20 @@
                                             >
                                                 @csrf
                                                 @method('PATCH')
-                                                <input type="hidden" name="role" value="{{ $user->isAdmin() ? \App\Enums\RoleEnum::User->value : \App\Enums\RoleEnum::Admin->value }}" />
+                                                <input
+                                                    type="hidden"
+                                                    name="role"
+                                                    value="{{ $user->isAdmin() ? \App\Enums\RoleEnum::User->value : \App\Enums\RoleEnum::Admin->value }}"
+                                                />
                                                 <button type="submit" class="btn btn-secondary btn-sm">
                                                     {{ $user->isAdmin() ? __('Make user') : __('Make admin') }}
                                                 </button>
                                             </form>
 
-                                            <form method="POST" action="{{ route('users.password-reset-link.store', $user) }}">
+                                            <form
+                                                method="POST"
+                                                action="{{ route('users.password-reset-link.store', $user) }}"
+                                            >
                                                 @csrf
                                                 <button type="submit" class="btn btn-secondary btn-sm">
                                                     {{ __('Send password reset link') }}
